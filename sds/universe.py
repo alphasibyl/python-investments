@@ -19,6 +19,7 @@ where end_date is blank for still-current members. One row per membership spell
 """
 from __future__ import annotations
 
+import io
 import warnings
 from datetime import date
 from pathlib import Path
@@ -31,6 +32,15 @@ from .edgar import USER_AGENT
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 MEMBERSHIP_CSV = DATA_DIR / "sp500_membership.csv"
 CIK_CACHE = DATA_DIR / "ticker_cik.csv"
+WIKI_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+
+
+def read_wiki_tables(url: str = WIKI_URL) -> list[pd.DataFrame]:
+    """Fetch a Wikipedia page with a real User-Agent (its default urllib UA is
+    403-blocked) and parse every HTML table on it."""
+    resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=30)
+    resp.raise_for_status()
+    return pd.read_html(io.StringIO(resp.text))
 
 class SurvivorshipBiasError(RuntimeError):
     """Raised when point-in-time membership is required but unavailable."""
@@ -68,7 +78,7 @@ def members_asof(as_of: date, strict: bool = True) -> list[str]:
 
 def current_sp500() -> list[str]:
     """Current constituents from Wikipedia. Current only -- never for backtests."""
-    tables = pd.read_html("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies")
+    tables = read_wiki_tables()
     tickers = tables[0]["Symbol"].astype(str).str.replace(".", "-", regex=False)
     return sorted(tickers.tolist())
 

@@ -106,7 +106,7 @@ def main() -> None:
     b = sub.add_parser("backtest")
     b.add_argument("--start", required=True)
     b.add_argument("--end", required=True)
-    b.add_argument("--freq", default="Q", help="pandas offset alias, e.g. Q or M")
+    b.add_argument("--freq", default="QE", help="pandas offset alias, e.g. QE or ME")
     b.add_argument("--cost-bps", type=float, default=10.0)
     b.add_argument("--long-only", action="store_true")
     b.set_defaults(func=cmd_backtest)

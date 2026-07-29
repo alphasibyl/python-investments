@@ -23,9 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .universe import DATA_DIR, MEMBERSHIP_CSV
-
-WIKI_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+from .universe import DATA_DIR, MEMBERSHIP_CSV, read_wiki_tables
 
 FLOOR_DATE = pd.Timestamp("1990-01-01")
 
@@ -47,7 +45,7 @@ def _find_col(df: pd.DataFrame, *needles: str) -> str | None:
 
 def fetch_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return (current_constituents, changes) from Wikipedia."""
-    tables = pd.read_html(WIKI_URL)
+    tables = read_wiki_tables()
     current = _flatten_columns(tables[0])
     changes = _flatten_columns(tables[1])
     return current, changes
