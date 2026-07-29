@@ -114,11 +114,40 @@ CRSP precision. Without the file, `backtest` refuses to run unless you pass
 
 ## Results
 
-Run the backtest to populate this section with your own numbers — mean IC, IC
-t-stat, net-of-cost Sharpe, decay curve, and the shuffle comparison — and **report
-them including the negative ones**. "I built this, tested it properly, and it
-doesn't survive transaction costs" is a stronger portfolio statement than a
-suspiciously clean equity curve nobody can defend.
+Point-in-time backtest, **2017-Q1 → 2023-Q4**, 28 quarterly rebalances, reconstructed
+S&P 500 (355 names scored at the start rising to 475 as XBRL history deepens),
+long-short top/bottom 20%, 10 bps cost per unit turnover.
+
+| Metric | Signal | Shuffled control |
+|---|---:|---:|
+| Mean IC | 0.006 | −0.006 |
+| **IC t-stat** | **0.32** | −0.63 |
+| IC hit rate | 0.54 | 0.46 |
+| Gross ann. return | +0.34% | −0.60% |
+| **Net ann. return** | **−0.08%** | −1.24% |
+| Net Sharpe | −0.02 | −0.74 |
+| Avg turnover / qtr | 1.05 | — |
+
+IC decay by horizon: **+0.025 (21d) → +0.006 (63d) → −0.009 (126d) → −0.013 (252d)**.
+Long-only benchmarks over the same dates: equal-weight universe +14.2%/yr, SPY +15.4%/yr.
+
+**The signal does not work as a standalone quarterly strategy.** An IC t-stat of 0.32
+is indistinguishable from zero (you'd want ~2), and net of a modest 10 bps cost the
+long-short book returns roughly nothing (Sharpe ≈ 0). It does clear its own shuffled
+control — real IC is positive, the shuffle's is negative — so the construction isn't
+manufacturing a phantom edge; there just isn't much edge to find. The decay curve is
+the most interesting part: a small positive IC at one month that is gone by a quarter
+and reverses after, consistent with a short-lived fundamental-momentum effect that is
+already arbitraged out of large caps at the horizon a quarterly rebalance can capture.
+
+This is the honest outcome for large-cap fundamental momentum, and it is reported as
+such rather than tuned until an equity curve looked good. The value of the repo is the
+*measurement being trustworthy* — point-in-time filings, reconstructed universe,
+costs, decay, and a shuffle control — not the result being flattering.
+
+(Reproduce: `python -m sds.build_membership` then
+`python run.py backtest --start 2017-01-01 --end 2023-12-31 --freq QE`. Numbers depend
+on the membership snapshot and EDGAR/yfinance data at run time.)
 
 ## What I'd do with more time / data
 
@@ -133,9 +162,12 @@ suspiciously clean equity curve nobody can defend.
 
 ## Limitations (read before trusting anything)
 
-- Free fundamentals: EDGAR is point-in-time for *original* filings but tag drift
-  across companies/years means some names are dropped when a concept can't be
-  resolved. Coverage is reported per rebalance.
+- Free fundamentals: EDGAR is point-in-time for *original* filings. XBRL concept
+  usage drifts (most filers only adopted the ASC-606 revenue tag in 2018), so the
+  parser merges facts across a tag fallback chain to avoid hiding pre-2018 history.
+  A residual coverage ramp remains early in the sample (≈355 → ≈475 names) because
+  smaller/newer members genuinely lack six quarters of clean XBRL; coverage is
+  printed per rebalance so it's visible, not hidden.
 - Q4 derivation assumes the three prior quarters that roll into the annual figure
   are all present; otherwise Q4 is left absent rather than guessed.
 - No estimate revisions, no analyst data, no intraday — this is a slow quarterly

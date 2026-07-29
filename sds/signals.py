@@ -42,24 +42,29 @@ def compute_components(company_facts: dict, ticker: str, as_of: date) -> Compone
     """Raw (un-standardized) demand>supply components for one name at `as_of`.
     Returns None when there isn't enough point-in-time history."""
     rev = edgar.quarterly_revenue(company_facts, as_of)
+    rev = rev[rev > 0]
     if rev.shape[0] < 6:
         return None
 
-    yoy = _yoy(rev).dropna()
+    yoy = _yoy(rev).replace([np.inf, -np.inf], np.nan).dropna()
     if yoy.shape[0] < 2:
         return None
     rev_accel = float((yoy.iloc[-1] - yoy.iloc[-2]) * 100)
+    if not np.isfinite(rev_accel):
+        return None
 
     cogs = edgar.quarterly_cogs(company_facts, as_of)
-    gm = (rev - cogs).reindex(rev.index) / rev
-    gm = gm.dropna()
+    gm = ((rev - cogs).reindex(rev.index) / rev).replace([np.inf, -np.inf], np.nan).dropna()
     margin_expansion = float((gm.iloc[-1] - gm.iloc[-5]) * 100) if gm.shape[0] >= 5 else 0.0
 
     inv = edgar.quarterly_inventory(company_facts, as_of)
-    if inv.shape[0] >= 5:
+    inv = inv[inv > 0]
+    if inv.shape[0] >= 5 and rev.iloc[-5] > 0:
         inv_yoy = float(inv.iloc[-1] / inv.iloc[-5] - 1.0)
         rev_yoy = float(rev.iloc[-1] / rev.iloc[-5] - 1.0)
         inv_gap = (rev_yoy - inv_yoy) * 100
+        if not np.isfinite(inv_gap):
+            inv_gap = 0.0
     else:
         inv_gap = 0.0
 

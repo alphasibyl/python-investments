@@ -12,3 +12,5 @@ data/ticker_cik.csv
 # Backtest outputs
 *.csv
 !data/sp500_membership.csv
+
+*.log

@@ -67,6 +67,7 @@ class Fact:
     filed: date
     form: str
     start: date | None = None
+    priority: int = 0
 
     @property
     def duration_days(self) -> int | None:
@@ -98,16 +99,26 @@ def fetch_company_facts(cik: int, use_cache: bool = True) -> dict:
     return data
 
 def _parse_facts(company_facts: dict, tags: Iterable[str]) -> list[Fact]:
-    """Pull every USD fact for the first tag in `tags` that has data."""
+    """Pull USD facts merged across every tag in `tags`.
+
+    Merging (rather than taking the first tag with data) matters because XBRL
+    concept usage drifts: most filers only adopted
+    RevenueFromContractWithCustomerExcludingAssessedTax at ASC 606 (2018) and
+    used Revenues/SalesRevenueNet before that. Taking a single tag would hide a
+    company's pre-2018 history and silently ramp sample coverage over time.
+    Facts carry a per-tag priority so that when two tags report the same period
+    end and duration, the earlier (preferred) tag wins the tie; restatement
+    recency is still resolved later in `_pit_period_series`.
+    """
     gaap = company_facts.get("facts", {}).get("us-gaap", {})
-    for tag in tags:
+    out: list[Fact] = []
+    for priority, tag in enumerate(tags):
         node = gaap.get(tag)
         if not node:
             continue
         usd = node.get("units", {}).get("USD")
         if not usd:
             continue
-        out: list[Fact] = []
         for row in usd:
             end = row.get("end")
             filed = row.get("filed")
@@ -121,10 +132,9 @@ def _parse_facts(company_facts: dict, tags: Iterable[str]) -> list[Fact]:
                 filed=date.fromisoformat(filed),
                 form=row.get("form", ""),
                 start=date.fromisoformat(start) if start else None,
+                priority=priority,
             ))
-        if out:
-            return out
-    return []
+    return out
 
 def _as_of(facts: list[Fact], as_of: date) -> list[Fact]:
     """Keep only facts public by `as_of`. This is the anti-look-ahead gate."""
@@ -151,7 +161,7 @@ def _pit_period_series(facts: list[Fact], as_of: date,
             if d is None or not (lo <= d <= hi):
                 continue
         cur = best.get(f.end)
-        if cur is None or f.filed > cur.filed:
+        if cur is None or (f.filed, -f.priority) > (cur.filed, -cur.priority):
             best[f.end] = f
     if not best:
         return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
