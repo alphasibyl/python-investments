@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Cached data pulled from SEC / yfinance -- reproducible, not source
+data/edgar_cache/
+data/prices.parquet
+data/ticker_cik.csv
+
+# Backtest outputs
+*.csv
+!data/sp500_membership.csv
