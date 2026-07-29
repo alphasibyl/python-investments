@@ -15,6 +15,9 @@ data/ticker_cik.csv
 
 *.log
 
+# Stray nested repo accidentally created inside this folder — not part of the project
+supply demand python/
+
 # Editors / OS / build
 .vscode/
 .idea/

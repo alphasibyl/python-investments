@@ -118,6 +118,10 @@ Point-in-time backtest, **2017-Q1 → 2023-Q4**, 28 quarterly rebalances, recons
 S&P 500 (355 names scored at the start rising to 475 as XBRL history deepens),
 long-short top/bottom 20%, 10 bps cost per unit turnover.
 
+![Cumulative net return and per-rebalance information coefficient](docs/results.png)
+
+_Regenerate with `python scripts/plot_results.py` after a backtest run._
+
 | Metric | Signal | Shuffled control |
 |---|---:|---:|
 | Mean IC | 0.006 | −0.006 |
