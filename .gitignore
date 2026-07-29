@@ -14,3 +14,13 @@ data/ticker_cik.csv
 !data/sp500_membership.csv
 
 *.log
+
+# Editors / OS / build
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.egg-info/
+build/
+dist/
+.ipynb_checkpoints/
