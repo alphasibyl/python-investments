@@ -27,6 +27,26 @@ drift. It's real in the literature but **weak and largely arbitraged in large
 caps**. A marginal or negative net-of-cost result is the expected, honest outcome,
 and the harness is built to surface that rather than hide it.
 
+## Signal construction in detail
+
+Each component is computed per name from its point-in-time quarterly series, then
+standardized across the day's universe:
+
+- **Revenue acceleration** — the change in year-over-year quarterly revenue growth:
+  `rev_accel = YoY_t − YoY_{t−1}`, where `YoY_t = rev_t / rev_{t−4} − 1`. Positive
+  means growth is *inflecting up*, not merely high.
+- **Gross-margin expansion** — the change in gross margin over the trailing five
+  quarters, `Δ[(rev − cogs) / rev]` in percentage points. Rising margin alongside
+  rising revenue is the pricing-power signature of demand outrunning supply.
+- **Inventory gap** — revenue's YoY growth minus inventory's YoY growth. Positive
+  means the firm is shipping faster than it restocks — selling what it makes.
+
+Each component is winsorized at the 2nd/98th cross-sectional percentiles (so a single
+outlier can't dominate), z-scored to mean 0 / unit variance **across that rebalance's
+universe**, and the three z-scores are **equal-weighted** into the composite. Equal
+weighting is deliberate: fitting component weights on the same data used to test would
+manufacture edge (see the multiple-testing note below).
+
 ## Why this isn't the yfinance version
 
 The rough earlier version scored names off `yfinance.quarterly_financials`. That
@@ -51,6 +71,16 @@ This version fixes all three:
 - The **universe is point-in-time** (`universe.members_asof`). With no
   reconstructed membership file it raises `SurvivorshipBiasError` rather than
   quietly falling back to today's index.
+
+### A worked example of the filing-date gate
+
+Scoring Apple on a **2018-03-31** rebalance: its fiscal-2017 10-K (period ending
+Sep 2017) was filed in Nov 2017, so it's visible; its fiscal-Q1-2018 10-Q (period
+ending Dec 2017) is used only if it was filed by 2018-03-31. Q4-2017 revenue is never
+reported directly — the 10-K gives the full year — so it's derived as
+`FY2017 − (Q1+Q2+Q3 2017)`. If a period was later restated, the value used is the most
+recent one **filed on or before** the rebalance, never the final restatement. All of
+this runs through `edgar._as_of`, which asserts no fact with `filed > D` can enter.
 
 ## What the evaluation reports
 
@@ -78,7 +108,21 @@ sds/signals.py     demand>supply components + cross-sectional standardization
 sds/backtest.py    IC / turnover / decay / costs / benchmarks / shuffle control
 run.py             CLI: `scan` (one date) and `backtest` (walk-forward)
 tests/             offline unit tests for the PIT logic and the harness math
+leaps/             the earlier rough yfinance LEAPS backtester + demand scan this grew out of
 ```
+
+## Data sources
+
+| Source | Provides | Point-in-time? | Cost |
+|---|---|---|---|
+| SEC EDGAR `companyfacts` XBRL API | As-reported quarterly/annual fundamentals with `filed` dates | Yes — every fact carries its filing date | Free |
+| SEC `company_tickers.json` | ticker → CIK mapping | n/a | Free |
+| Wikipedia S&P 500 change log | Add/remove events to reconstruct historical membership | Approximate | Free |
+| yfinance | Split/dividend-adjusted daily closes (evaluation only) | Prices only, never fundamentals | Free |
+
+Everything is cached on first fetch (`data/edgar_cache/`, `data/prices.parquet`), so a
+re-run is offline and fast. SEC requests are throttled and carry a descriptive
+User-Agent, per EDGAR's fair-access policy.
 
 ## Running it
 
@@ -152,6 +196,27 @@ costs, decay, and a shuffle control — not the result being flattering.
 (Reproduce: `python -m sds.build_membership` then
 `python run.py backtest --start 2017-01-01 --end 2023-12-31 --freq QE`. Numbers depend
 on the membership snapshot and EDGAR/yfinance data at run time.)
+
+## Parameters and the multiple-testing surface
+
+Every knob that could have been tuned, with its default. The more of these you search
+over, the more a good-looking backtest is just luck — so they're listed openly, and
+the headline result uses these defaults with no per-parameter optimization.
+
+| Parameter | Default | Where |
+|---|---|---|
+| Rebalance frequency | quarterly (`QE`) | `run.py` |
+| Holding horizon | 63 trading days | `BacktestConfig.horizon_days` |
+| Portfolio | long-short top/bottom 20% | `BacktestConfig.quantile` |
+| Transaction cost | 10 bps per unit turnover | `BacktestConfig.cost_bps` |
+| Winsorization | 2nd / 98th percentile | `signals.cross_sectional_score` |
+| Component weights | equal | `signals.cross_sectional_score` |
+| Minimum PIT history | 6 quarters | `signals.compute_components` |
+
+The composite weights were fixed at equal, not fit; the holding horizon matches the
+rebalance; the cost is a single round number. That restraint is the point — for
+context, a *real* equity factor typically lands around IC 0.02–0.05, so the observed
+0.006 is squarely in the noise band, exactly what an honest test should be able to say.
 
 ## What I'd do with more time / data
 
